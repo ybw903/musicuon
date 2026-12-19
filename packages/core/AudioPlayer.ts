@@ -1,11 +1,18 @@
-import PlayQueue from './PlayQueue'
+import { listen, emit, type Event as TauriEvent } from '@tauri-apps/api/event'
 
 import AudioVisualizer from './AudioVisualizer'
 import AudioEqualizer from './AudioEqualizer'
-import type { ISong } from './types'
+import type { ISong, PlayMode } from './types'
 
 export interface AudioEvent extends Event {
   target: EventTarget & HTMLAudioElement
+}
+
+interface PlayListHandlers {
+  onPlaySong: (song: ISong) => void
+  /** 곡이 남아 있으면 마지막으로 재생한 곡을, 목록이 비었으면 null을 전달한다. */
+  onStop: (song: ISong | null) => void
+  onUpdateSong: (song: ISong) => void
 }
 
 class AudioPlayer {
@@ -21,12 +28,11 @@ class AudioPlayer {
   #currentTime: number = 0
   #duration: number = 0
 
-  #playQueue: PlayQueue
+  #song: ISong | null = null
   #audioVisualizer?: AudioVisualizer
   #audioEqualizer?: AudioEqualizer
   #visualCanvasElement?: HTMLCanvasElement
 
-  // TODO: move to play queue
   repeatPlay: boolean = false
   shufflePlay: boolean = false
 
@@ -40,7 +46,6 @@ class AudioPlayer {
       onCurrentTime?: (evt: AudioEvent) => void
     }
   } = {}) {
-    this.#playQueue = new PlayQueue()
     this.#audioElement = new Audio()
 
     this.#audioElement.addEventListener('loadedmetadata', (evt) => {
@@ -60,30 +65,39 @@ class AudioPlayer {
     }
   }
 
-  async listenSelectedPlayList(onSelect: (song: ISong) => Promise<void>) {
-    this.#playQueue.listenSelectedPlayList(onSelect)
+  /** 재생 목록 창의 이벤트를 등록한 뒤, 곡을 받을 준비가 됐다고 알린다. */
+  async connectPlayList({ onPlaySong, onStop, onUpdateSong }: PlayListHandlers) {
+    await listen('play_song', (evt: TauriEvent<{ song: ISong }>) => onPlaySong(evt.payload.song))
+    await listen('stop_playback', (evt: TauriEvent<{ song: ISong | null }>) =>
+      onStop(evt.payload.song)
+    )
+    await listen('current_song_updated', (evt: TauriEvent<{ song: ISong }>) =>
+      onUpdateSong(evt.payload.song)
+    )
+    await emit('player_ready')
   }
 
-  async listenRemovedPlayList(onRemove: (idx: number, currentPlaying: boolean) => Promise<void>) {
-    this.#playQueue.listenRemovedPlayList(onRemove)
+  load(song: ISong | null) {
+    if (song?.id === this.#song?.id) return
+    this.#song = song
+
+    if (song) {
+      this.#audioElement.src = song.src
+    } else {
+      this.#audioElement.removeAttribute('src')
+      this.#audioElement.load()
+    }
   }
 
   async play() {
+    if (!this.#song) return
+
     if (!this.#ctx) {
       this.#initAudioContext()
     }
 
     if (this.#ctx?.state === 'suspended') {
       await this.#ctx?.resume()
-    }
-
-    const song = await this.#playQueue.pos()
-
-    // TODO: check null only specific module
-    if (!song) return
-
-    if (this.#audioElement && this.#audioElement?.src !== song.src) {
-      this.#audioElement.src = song.src
     }
 
     if (this.#audioElement) {
@@ -110,16 +124,20 @@ class AudioPlayer {
     this.#playing = false
   }
 
-  async nextSong() {
-    await this.#playQueue.next()
+  requestNextSong() {
+    return emit('next_song_request', this.#playMode)
   }
 
-  async prevSong() {
-    await this.#playQueue.prev()
+  requestPrevSong() {
+    return emit('prev_song_request', this.#playMode)
   }
 
-  async selectSong(pos: number | 'first' | 'last') {
-    await this.#playQueue.selectPos(pos)
+  notifySongEnded() {
+    return emit('song_ended', this.#playMode)
+  }
+
+  get #playMode(): PlayMode {
+    return { repeat: this.repeatPlay, shuffle: this.shufflePlay }
   }
 
   volume(vol?: number) {
@@ -149,10 +167,6 @@ class AudioPlayer {
 
   filterGain(filterIndex: number, gain: number) {
     this.#audioEqualizer?.onFilterGain(filterIndex, gain)
-  }
-
-  getSong() {
-    return this.#playQueue.pos()
   }
 
   getDuration() {
@@ -216,18 +230,6 @@ class AudioPlayer {
 
   isInitSource() {
     return this.#initSource
-  }
-
-  async getShufflePos() {
-    return this.#playQueue.getShufflePosIdx()
-  }
-
-  async isFirst() {
-    return this.#playQueue.isFirst()
-  }
-
-  async isLast() {
-    return this.#playQueue.isLast()
   }
 }
 
