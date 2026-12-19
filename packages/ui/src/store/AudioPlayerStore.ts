@@ -31,46 +31,60 @@ function createAudioPlayerStore() {
       }
     })
 
-    audioPlayer.listenSelectedPlayList(async () => {
-      await onPause()
-      await onPlay()
-    })
-
-    audioPlayer.listenRemovedPlayList(async (idx, currentPlaying) => {
-      if (!currentPlaying) return
-
-      await onPause()
-      currentTime.set(0)
-      duration.set(0)
-      isPlaying.set(false)
-      await onPlay()
-    })
-
     audioPlayerManager.set(audioPlayer)
+
+    await audioPlayer.connectPlayList({ onPlaySong, onStop, onUpdateSong })
+  }
+
+  async function onPlaySong(song: ISong) {
+    const $audioPlayerManager = get(audioPlayerManager)
+    if (!$audioPlayerManager) throw new Error('Store needs to be initialized!')
+
+    currentSong.set(song)
+    loadArtwork(song)
+
+    await $audioPlayerManager.pause()
+    // 일시정지를 기다리는 동안 다른 곡을 받았으면 나중에 받은 곡만 재생한다.
+    if (get(currentSong)?.id !== song.id) return
+
+    $audioPlayerManager.load(song)
+    await onPlay()
+  }
+
+  async function onStop(song: ISong | null) {
+    isPlaying.set(false)
+    if (song) return
+
+    currentSong.set(null)
+    currentSongArtwork.set(null)
+    currentTime.set(0)
+    duration.set(0)
+
+    const $audioPlayerManager = get(audioPlayerManager)
+    await $audioPlayerManager?.pause()
+    if (get(currentSong) === null) $audioPlayerManager?.load(null)
+  }
+
+  function onUpdateSong(song: ISong) {
+    if (get(currentSong)?.id !== song.id) return
+
+    currentSong.set(song)
+    loadArtwork(song)
+  }
+
+  async function loadArtwork(song: ISong) {
+    const artwork = await invoke<Artwork | null>('get_artwork_metadata', {
+      request: {
+        path: song.path
+      }
+    })
+    if (get(currentSong) === song) currentSongArtwork.set(artwork)
   }
 
   async function onPlay() {
     const $audioPlayerManager = get(audioPlayerManager)
     if (!$audioPlayerManager) throw new Error('Store needs to be initialized!')
-
-    const song = await $audioPlayerManager.getSong()
-    currentSong.set(song)
-    if (song) {
-      const artwork = await invoke<Artwork>('get_artwork_metadata', {
-        request: {
-          path: song.path
-        }
-      })
-      if (artwork) {
-        currentSongArtwork.set(artwork)
-      } else {
-        currentSongArtwork.set(null)
-      }
-    }
-
-    if (!song) {
-      return
-    }
+    if (!get(currentSong)) return
 
     await $audioPlayerManager.play()
     isPlaying.set(true)
@@ -88,56 +102,21 @@ function createAudioPlayerStore() {
     const $audioPlayerManager = get(audioPlayerManager)
     if (!$audioPlayerManager) throw new Error('Store needs to be initialized!')
 
-    const isFirst = await $audioPlayerManager.isFirst()
-
-    if (get(shufflePlay)) {
-      const shufflePos = await $audioPlayerManager.getShufflePos()
-      await $audioPlayerManager.selectSong(shufflePos)
-    } else if (isFirst && get(repeatPlay)) {
-      await $audioPlayerManager.selectSong('last')
-    } else {
-      await $audioPlayerManager.prevSong()
-    }
-
-    await onPlay()
+    await $audioPlayerManager.requestPrevSong()
   }
 
   async function onNext() {
     const $audioPlayerManager = get(audioPlayerManager)
     if (!$audioPlayerManager) throw new Error('Store needs to be initialized!')
 
-    const isLast = await $audioPlayerManager.isLast()
-
-    if (get(shufflePlay)) {
-      const shufflePos = await $audioPlayerManager.getShufflePos()
-      await $audioPlayerManager.selectSong(shufflePos)
-    } else if (isLast && get(repeatPlay)) {
-      await $audioPlayerManager.selectSong('first')
-    } else {
-      await $audioPlayerManager.nextSong()
-    }
-
-    await onPlay()
+    await $audioPlayerManager.requestNextSong()
   }
 
   async function onEndedAudio() {
     const $audioPlayerManager = get(audioPlayerManager)
     if (!$audioPlayerManager) throw new Error('Store needs to be initialized!')
 
-    const isLast = await $audioPlayerManager.isLast()
-
-    if (get(shufflePlay) || !isLast) {
-      return onNext()
-    }
-
-    if (isLast && get(repeatPlay)) {
-      await $audioPlayerManager.selectSong('first')
-      return onPlay()
-    }
-
-    if (isLast && !get(repeatPlay)) {
-      isPlaying.set(false)
-    }
+    await $audioPlayerManager.notifySongEnded()
   }
 
   function onCurrentTime(

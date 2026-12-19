@@ -12,6 +12,11 @@ export interface ISong {
   format: IFormat
 }
 
+export interface PlayMode {
+  repeat: boolean
+  shuffle: boolean
+}
+
 export interface Artwork {
   data: Uint8Array<ArrayBufferLike>
   format: string
