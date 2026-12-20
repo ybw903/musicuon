@@ -1,6 +1,7 @@
 import { get, writable } from 'svelte/store'
 import { AudioPlayer, type ISong, type Artwork, EQ_FREQUENCIES } from '@musicuon/core'
 import { invoke } from '@tauri-apps/api/core'
+import { tauriEventBus } from '../adapters/tauri'
 
 function createAudioPlayerStore() {
   let audioRef: HTMLAudioElement | null = null
@@ -23,6 +24,7 @@ function createAudioPlayerStore() {
 
   const init = async (options: { options?: { visualCanvasElement?: HTMLCanvasElement } } = {}) => {
     const audioPlayer = new AudioPlayer({
+      events: tauriEventBus,
       options: {
         ...options.options,
         onEndedAudio,

@@ -47,6 +47,7 @@
     "@atlaskit/pragmatic-drag-and-drop-flourish": "^2.0.3",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^1.1.0",
     "@musicuon/core": "workspace:*",
+    "@musicuon/storage": "workspace:*",
     "@musicuon/tailwindcss-config": "workspace:*",
     "dayjs": "^1.11.13",
     "hotkeys-js": "^3.13.15",

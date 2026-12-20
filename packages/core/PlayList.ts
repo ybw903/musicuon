@@ -1,15 +1,15 @@
 import { Buffer } from 'buffer'
 import { parseWebStream, type IAudioMetadata, type IFormat } from 'music-metadata'
-import { type IStorage } from '@musicuon/storage'
-import { OpfsStorage, DbStorage } from '@musicuon/storage'
-import { listen, emit, type Event } from '@tauri-apps/api/event'
-import { convertFileSrc, invoke } from '@tauri-apps/api/core'
-import { Webview } from '@tauri-apps/api/webview'
+import type { IStorage } from '@musicuon/storage'
 import PlayQueue from './PlayQueue'
 import type { PlayMode } from './types'
+import type { EventBus, PlayerWindow, ToFileSrc } from './ports'
 
-interface PlayListOptions {
-  storage?: 'DB' | 'OPFS'
+export interface PlayListOptions {
+  storage: IStorage
+  events: EventBus
+  playerWindow: PlayerWindow
+  toFileSrc: ToFileSrc
   onUpdateList: (list: ISong[]) => void
 }
 export interface ISong {
@@ -28,51 +28,45 @@ class PlayList {
   #queue = new PlayQueue()
   #initLoad: boolean = false
   #storage: IStorage
-  #options?: PlayListOptions
+  #events: EventBus
+  #options: PlayListOptions
 
-  constructor(options?: PlayListOptions) {
-    const { storage = 'OPFS' } = options ?? {}
-
-    if (storage === 'OPFS') {
-      this.#storage = new OpfsStorage()
-    } else {
-      this.#storage = new DbStorage()
-    }
+  constructor(options: PlayListOptions) {
+    this.#options = options
+    this.#storage = options.storage
+    this.#events = options.events
 
     this.#bindListeners()
-    this.#options = options
   }
 
   async #bindListeners() {
     // TODO: use command pattern
 
     // 플레이어 창이 이벤트를 받을 준비를 마치면 현재 곡을 전달한다.
-    await listen('player_ready', () => {
+    await this.#events.listen('player_ready', () => {
       if (this.#queue.current) this.#playSong(this.#queue.current)
     })
 
-    await listen('next_song_request', (evt: Event<PlayMode>) => {
-      const song = this.#queue.next(evt.payload)
+    await this.#events.listen<PlayMode>('next_song_request', (mode) => {
+      const song = this.#queue.next(mode)
       if (song) this.#playSong(song)
     })
 
-    await listen('prev_song_request', (evt: Event<PlayMode>) => {
-      const song = this.#queue.prev(evt.payload)
+    await this.#events.listen<PlayMode>('prev_song_request', (mode) => {
+      const song = this.#queue.prev(mode)
       if (song) this.#playSong(song)
     })
 
-    await listen('song_ended', (evt: Event<PlayMode>) => {
-      const song = this.#queue.advanceAfterEnd(evt.payload)
+    await this.#events.listen<PlayMode>('song_ended', (mode) => {
+      const song = this.#queue.advanceAfterEnd(mode)
       if (song) {
         this.#playSong(song)
       } else {
-        emit('stop_playback', { song: this.#queue.current })
+        this.#events.emit('stop_playback', { song: this.#queue.current })
       }
     })
 
-    await listen('update_song_metadata', async (evt: Event<ISong>) => {
-      const { id, src } = evt.payload
-
+    await this.#events.listen<ISong>('update_song_metadata', async ({ id, src }) => {
       const targetSong = this.#queue.songs.find((song) => song.id === id)
       if (!targetSong) return
 
@@ -84,7 +78,7 @@ class PlayList {
       this.#notifyUpdateList()
 
       if (this.#queue.current?.id === id) {
-        emit('current_song_updated', { song: updatedTargetSong })
+        this.#events.emit('current_song_updated', { song: updatedTargetSong })
       }
     })
   }
@@ -92,7 +86,7 @@ class PlayList {
   async add(path: string) {
     const key = String(new Date().valueOf())
 
-    const src = convertFileSrc(path)
+    const src = this.#options.toFileSrc(path)
     const metadata = await this.#parseSongMetadata(src)
 
     const name = path.split('/').pop()
@@ -136,7 +130,7 @@ class PlayList {
     if (this.#queue.current) {
       this.#playSong(this.#queue.current)
     } else {
-      emit('stop_playback', { song: null })
+      this.#events.emit('stop_playback', { song: null })
     }
   }
 
@@ -144,8 +138,7 @@ class PlayList {
   async selectSong(idx: number) {
     this.#playSong(this.#queue.select(idx))
 
-    const audioPlayerWebview = await Webview.getByLabel('audio-player')
-    if (!audioPlayerWebview) await invoke('open_audio_player_window')
+    await this.#options.playerWindow.open()
   }
 
   swapSongPosition(idxA: number, idxB: number) {
@@ -166,8 +159,9 @@ class PlayList {
   }
 
   async loadList() {
-    if (this.#options?.storage === 'DB') {
-      const list = (await this.#storage.getAll?.()) ?? []
+    // getAll은 DbStorage만 구현하며, 행마다 JSON 문자열을 반환한다.
+    if (this.#storage.getAll) {
+      const list = await this.#storage.getAll()
       this.#queue.load(
         list.map((stored: any) => {
           const bufferJson = JSON.parse(stored.value)
@@ -195,11 +189,11 @@ class PlayList {
   }
 
   #playSong(song: ISong) {
-    emit('play_song', { song })
+    this.#events.emit('play_song', { song })
   }
 
   #notifyUpdateList() {
-    this.#options?.onUpdateList(this.#queue.songs)
+    this.#options.onUpdateList(this.#queue.songs)
   }
 
   async #parseSongMetadata(src: string) {
