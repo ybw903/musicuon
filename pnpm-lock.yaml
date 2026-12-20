@@ -137,6 +137,9 @@ importers:
       '@musicuon/core':
         specifier: workspace:*
         version: link:../core
+      '@musicuon/storage':
+        specifier: workspace:*
+        version: link:../storage
       '@musicuon/tailwindcss-config':
         specifier: workspace:*
         version: link:../../config/tailwindcss

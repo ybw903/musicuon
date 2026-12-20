@@ -1,5 +1,7 @@
 import { writable } from 'svelte/store'
 import { PlayList, type ISong } from '@musicuon/core'
+import { DbStorage, OpfsStorage } from '@musicuon/storage'
+import { tauriEventBus, tauriPlayerWindow, toTauriFileSrc } from '../adapters/tauri'
 
 function createPlayListStore() {
   let playListManager: PlayList | null = null
@@ -27,7 +29,10 @@ function createPlayListStore() {
 
   const init = async (env: 'web' | 'webview') => {
     playListManager = new PlayList({
-      storage: env === 'web' ? 'OPFS' : 'DB',
+      storage: env === 'web' ? new OpfsStorage() : new DbStorage(),
+      events: tauriEventBus,
+      playerWindow: tauriPlayerWindow,
+      toFileSrc: toTauriFileSrc,
       onUpdateList: (list) => set(list)
     })
     await playListManager.loadList()

@@ -1,8 +1,7 @@
-import { listen, emit, type Event as TauriEvent } from '@tauri-apps/api/event'
-
 import AudioVisualizer from './AudioVisualizer'
 import AudioEqualizer from './AudioEqualizer'
 import type { ISong, PlayMode } from './types'
+import type { EventBus } from './ports'
 
 export interface AudioEvent extends Event {
   target: EventTarget & HTMLAudioElement
@@ -29,6 +28,7 @@ class AudioPlayer {
   #duration: number = 0
 
   #song: ISong | null = null
+  #events: EventBus
   #audioVisualizer?: AudioVisualizer
   #audioEqualizer?: AudioEqualizer
   #visualCanvasElement?: HTMLCanvasElement
@@ -37,15 +37,18 @@ class AudioPlayer {
   shufflePlay: boolean = false
 
   constructor({
+    events,
     options
   }: {
+    events: EventBus
     options?: {
       visualCanvasElement?: HTMLCanvasElement
       onEndedAudio?: (evt: AudioEvent) => void
       onLoadedMetaData?: (evt: AudioEvent) => void
       onCurrentTime?: (evt: AudioEvent) => void
     }
-  } = {}) {
+  }) {
+    this.#events = events
     this.#audioElement = new Audio()
 
     this.#audioElement.addEventListener('loadedmetadata', (evt) => {
@@ -67,14 +70,12 @@ class AudioPlayer {
 
   /** 재생 목록 창의 이벤트를 등록한 뒤, 곡을 받을 준비가 됐다고 알린다. */
   async connectPlayList({ onPlaySong, onStop, onUpdateSong }: PlayListHandlers) {
-    await listen('play_song', (evt: TauriEvent<{ song: ISong }>) => onPlaySong(evt.payload.song))
-    await listen('stop_playback', (evt: TauriEvent<{ song: ISong | null }>) =>
-      onStop(evt.payload.song)
+    await this.#events.listen<{ song: ISong }>('play_song', ({ song }) => onPlaySong(song))
+    await this.#events.listen<{ song: ISong | null }>('stop_playback', ({ song }) => onStop(song))
+    await this.#events.listen<{ song: ISong }>('current_song_updated', ({ song }) =>
+      onUpdateSong(song)
     )
-    await listen('current_song_updated', (evt: TauriEvent<{ song: ISong }>) =>
-      onUpdateSong(evt.payload.song)
-    )
-    await emit('player_ready')
+    await this.#events.emit('player_ready')
   }
 
   load(song: ISong | null) {
@@ -125,15 +126,15 @@ class AudioPlayer {
   }
 
   requestNextSong() {
-    return emit('next_song_request', this.#playMode)
+    return this.#events.emit('next_song_request', this.#playMode)
   }
 
   requestPrevSong() {
-    return emit('prev_song_request', this.#playMode)
+    return this.#events.emit('prev_song_request', this.#playMode)
   }
 
   notifySongEnded() {
-    return emit('song_ended', this.#playMode)
+    return this.#events.emit('song_ended', this.#playMode)
   }
 
   get #playMode(): PlayMode {
