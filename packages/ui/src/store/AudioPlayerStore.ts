@@ -1,7 +1,6 @@
 import { get, writable } from 'svelte/store'
 import { AudioPlayer, type ISong, type Artwork, EQ_FREQUENCIES } from '@musicuon/core'
-import { invoke } from '@tauri-apps/api/core'
-import { tauriEventBus } from '../adapters/tauri'
+import { invokeCommand, tauriEventBus } from '../adapters/tauri'
 
 function createAudioPlayerStore() {
   let audioRef: HTMLAudioElement | null = null
@@ -75,7 +74,7 @@ function createAudioPlayerStore() {
   }
 
   async function loadArtwork(song: ISong) {
-    const artwork = await invoke<Artwork | null>('get_artwork_metadata', {
+    const artwork = await invokeCommand('get_artwork_metadata', {
       request: {
         path: song.path
       }

@@ -70,11 +70,9 @@ class AudioPlayer {
 
   /** 재생 목록 창의 이벤트를 등록한 뒤, 곡을 받을 준비가 됐다고 알린다. */
   async connectPlayList({ onPlaySong, onStop, onUpdateSong }: PlayListHandlers) {
-    await this.#events.listen<{ song: ISong }>('play_song', ({ song }) => onPlaySong(song))
-    await this.#events.listen<{ song: ISong | null }>('stop_playback', ({ song }) => onStop(song))
-    await this.#events.listen<{ song: ISong }>('current_song_updated', ({ song }) =>
-      onUpdateSong(song)
-    )
+    await this.#events.listen('play_song', ({ song }) => onPlaySong(song))
+    await this.#events.listen('stop_playback', ({ song }) => onStop(song))
+    await this.#events.listen('current_song_updated', ({ song }) => onUpdateSong(song))
     await this.#events.emit('player_ready')
   }
 

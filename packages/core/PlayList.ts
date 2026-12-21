@@ -1,8 +1,8 @@
 import { Buffer } from 'buffer'
-import { parseWebStream, type IAudioMetadata, type IFormat } from 'music-metadata'
+import { parseWebStream, type IAudioMetadata } from 'music-metadata'
 import type { IStorage } from '@musicuon/storage'
 import PlayQueue from './PlayQueue'
-import type { PlayMode } from './types'
+import type { ISong } from './types'
 import type { EventBus, PlayerWindow, ToFileSrc } from './ports'
 
 export interface PlayListOptions {
@@ -11,17 +11,6 @@ export interface PlayListOptions {
   playerWindow: PlayerWindow
   toFileSrc: ToFileSrc
   onUpdateList: (list: ISong[]) => void
-}
-export interface ISong {
-  id: string
-  src: string
-  path: string
-  name: string
-  title: string
-  artist: string
-  album: string
-  year: number
-  format: IFormat
 }
 
 class PlayList {
@@ -47,17 +36,17 @@ class PlayList {
       if (this.#queue.current) this.#playSong(this.#queue.current)
     })
 
-    await this.#events.listen<PlayMode>('next_song_request', (mode) => {
+    await this.#events.listen('next_song_request', (mode) => {
       const song = this.#queue.next(mode)
       if (song) this.#playSong(song)
     })
 
-    await this.#events.listen<PlayMode>('prev_song_request', (mode) => {
+    await this.#events.listen('prev_song_request', (mode) => {
       const song = this.#queue.prev(mode)
       if (song) this.#playSong(song)
     })
 
-    await this.#events.listen<PlayMode>('song_ended', (mode) => {
+    await this.#events.listen('song_ended', (mode) => {
       const song = this.#queue.advanceAfterEnd(mode)
       if (song) {
         this.#playSong(song)
@@ -66,7 +55,7 @@ class PlayList {
       }
     })
 
-    await this.#events.listen<ISong>('update_song_metadata', async ({ id, src }) => {
+    await this.#events.listen('update_song_metadata', async ({ id, src }) => {
       const targetSong = this.#queue.songs.find((song) => song.id === id)
       if (!targetSong) return
 
