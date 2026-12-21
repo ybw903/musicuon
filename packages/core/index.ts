@@ -5,5 +5,6 @@ export { default as AudioVisualizer } from './AudioVisualizer'
 export { default as LyricsFetcher } from './LyricsFetcher'
 export { EQ_FREQUENCIES } from './AudioEqualizer'
 
-export type { ISong, Artwork, SyncedLyric, PlayMode } from './types'
+export type { ISong, Artwork, SyncedLyric, PlayMode, SongMetadata } from './types'
+export type { AppEvents, EventName } from './events'
 export type { EventBus, PlayerWindow, ToFileSrc } from './ports'

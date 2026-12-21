@@ -1,4 +1,4 @@
-export function arrayBufferToBase64(buffer: Uint8Array<ArrayBufferLike>) {
+export function arrayBufferToBase64(buffer: ArrayLike<number>) {
   let binary = ''
   const u8 = new Uint8Array(buffer)
 

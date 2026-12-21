@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ISong, Artwork } from '@musicuon/core'
-  import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+  import { convertFileSrc } from '@tauri-apps/api/core'
+  import { invokeCommand } from '../../adapters/tauri'
   import { open } from '@tauri-apps/plugin-dialog'
   import dayjs from 'dayjs'
   import Modal from './Modal.svelte'
@@ -31,7 +32,7 @@
     songForm.artist = song.artist
     songForm.title = song.title
     songForm.year = song.year
-    invoke<Artwork>('get_artwork_metadata', {
+    invokeCommand('get_artwork_metadata', {
       request: {
         path: song.path
       }
@@ -97,7 +98,7 @@
     } else {
       songFormError.year = false
     }
-    const promise = invoke('write_metadata', {
+    const promise = invokeCommand('write_metadata', {
       song: {
         ...song,
         ...songForm,
